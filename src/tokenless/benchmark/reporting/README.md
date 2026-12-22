@@ -90,6 +90,12 @@ exit code 2. A missing endpoint leaves the duration unmeasured.
 
 L4 input/output/cache-read/request fields must be non-negative integers; null,
 strings, booleans and known aggregate mismatches are not valid billing observations.
+A selected task in `totals.instances_with_disagreeing_aggregate` makes prompt
+and request totals unavailable for that window, even if its individual row has
+no agreement flag. Disputes outside the selection have no effect. Missing or
+null lists leave the individual checks in place. Malformed lists withhold
+usage while preserving verified task results.
+
 L4 compares raw-byte fingerprints of selection, metadata, predictions, instance
 usage and tool-result capture; relocating identical copies creates repeated
 observations of one input window, not additional task usage. Different windows

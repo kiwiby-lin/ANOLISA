@@ -85,6 +85,18 @@ def usage(arm, selected=None):
         or not selected <= set(instances)
     ):
         return None, None, "选定任务的实例计量缺失"
+    # Raw counters remain in the report even when the producer disputes them.
+    reported_totals = report.get("totals")
+    if reported_totals is not None and not isinstance(reported_totals, dict):
+        return None, None, "计量字段缺失或非法，不作为零费用"
+    disputed = (reported_totals or {}).get("instances_with_disagreeing_aggregate")
+    if disputed is not None:
+        if not isinstance(disputed, list) or not all(
+            isinstance(iid, str) and iid for iid in disputed
+        ):
+            return None, None, "计量字段缺失或非法，不作为零费用"
+        if not selected.isdisjoint(disputed):
+            return None, None, "逐回合计量与总量不一致"
     totals = {
         "input_tokens": 0,
         "cache_read_tokens": 0,

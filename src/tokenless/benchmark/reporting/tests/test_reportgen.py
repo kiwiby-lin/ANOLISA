@@ -609,6 +609,55 @@ def test_l4_usage_excludes_unselected_instances_and_displays_boundaries(tmp_path
     assert "已完成且无补丁（由记录推断）" in text
 
 
+@pytest.mark.parametrize(
+    ("disputed", "flag", "usable"),
+    [
+        (["fixture"], None, False),
+        (["fixture", "fixture"], True, False),
+        (["private-extra"], None, True),
+        ([], True, True),
+        (None, None, True),
+        ([], False, False),
+    ],
+)
+def test_l4_disputed_usage_preserves_verified_score(tmp_path, disputed, flag, usable):
+    root = l4_snapshot(tmp_path)
+    score_l4_snapshot(root, ["fixture"])
+    path = root / "out/repeat-1/arm-b/report.json"
+    doc = json.loads(path.read_text())
+    doc["totals"] = {"instances_with_disagreeing_aggregate": disputed}
+    if flag is not None:
+        doc["instances"]["fixture"]["aggregate_agrees"] = flag
+    save(path, doc)
+    out = tmp_path / "reports"
+    assert main(["--l4", str(root), "--out", str(out)]) == 0
+    for name in ("tokenless-report_zh.md", "comparison-report_zh.md"):
+        text = (out / name).read_text(encoding="utf-8")
+        row = next(line for line in text.splitlines() if "官方已评分" in line)
+        assert "| 1 | 1 | 1 | 100.0% |" in row
+        assert "private-extra" not in text
+        if usable:
+            assert "| 100 | 1 |" in row
+        else:
+            assert "| 计量不完整 | 计量不完整 |" in row
+            assert "逐回合计量与总量不一致" in row
+
+
+@pytest.mark.parametrize("invalid", ["fixture", {"fixture": True}, [None], [""], [[]]])
+def test_l4_malformed_dispute_list_only_withholds_usage(tmp_path, invalid):
+    from reportgen.l4 import load
+
+    root = l4_snapshot(tmp_path)
+    score_l4_snapshot(root, ["fixture"])
+    path = root / "out/repeat-1/arm-b/report.json"
+    doc = json.loads(path.read_text())
+    doc["totals"] = {"instances_with_disagreeing_aggregate": invalid}
+    save(path, doc)
+    (row,) = load(root)
+    assert row.task["resolved"] == 1 and row.task["status"] == "scored"
+    assert row.task["prompt_tokens"] is None and row.task["requests"] is None
+
+
 def test_unregistered_notes_are_visible_as_gaps_without_exposing_text():
     row = alias_rows()[0]
     row.notes = ["private unavailable detail"]
